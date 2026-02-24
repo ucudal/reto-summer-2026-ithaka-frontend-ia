@@ -31,7 +31,8 @@ export default function ChatBot({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [ws, setWs] = useState<WebSocket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<{ id: string; content: string } | null>(null);
 
@@ -50,18 +51,18 @@ export default function ChatBot({
       const res = await fetch(`${apiBaseUrl}/conversations/init`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}), // Sin email por ahora
+        body: JSON.stringify({}),
       });
       if (!res.ok) throw new Error('Failed to initialize conversation');
       const { token: newToken } = await res.json();
       setToken(newToken);
 
-      // Conectar WebSocket
       const wsUrl = `${apiBaseUrl.replace('http', 'ws')}/ws?token=${newToken}`;
       const newWs = new WebSocket(wsUrl);
 
       newWs.onopen = () => {
         console.log('Connected to chat WS');
+        setConnected(true);
       };
 
       newWs.onmessage = (event) => {
@@ -71,13 +72,14 @@ export default function ChatBot({
 
       newWs.onclose = () => {
         console.log('WS disconnected');
+        setConnected(false);
       };
 
       newWs.onerror = (error) => {
         console.error('WS error:', error);
       };
 
-      setWs(newWs);
+      wsRef.current = newWs;
     } catch (error) {
       console.error('Error initializing conversation:', error);
     }
@@ -85,8 +87,8 @@ export default function ChatBot({
 
   useEffect(() => {
     initializeConversation();
-    return () => ws?.close();
-  }, [initializeConversation, ws]);
+    return () => wsRef.current?.close();
+  }, [initializeConversation]);
 
   const handleAgUiEvent = (event: AgUiEvent) => {
     switch (event.type) {
@@ -136,7 +138,7 @@ export default function ChatBot({
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!input.trim() || loading || !ws) return;
+    if (!input.trim() || loading || !wsRef.current) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -145,13 +147,11 @@ export default function ChatBot({
       timestamp: new Date(),
     };
 
-    // Agregar mensaje del usuario inmediatamente
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setLoading(true);
 
-    // Enviar vía WebSocket
-    ws.send(JSON.stringify({ message: input }));
+    wsRef.current.send(JSON.stringify({ message: input }));
   };
 
   return (
