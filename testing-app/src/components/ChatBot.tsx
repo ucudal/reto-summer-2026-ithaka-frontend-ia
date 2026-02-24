@@ -47,64 +47,40 @@ export default function ChatBot({
   }, [messages]);
 
   const initializeConversation = useCallback(async () => {
-    // #region agent log
-    fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:initializeConversation',message:'initializeConversation called',data:{apiBaseUrl},timestamp:Date.now(),hypothesisId:'H1,H3'})}).catch(()=>{});
-    // #endregion
     try {
       const res = await fetch(`${apiBaseUrl}/conversations/init`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      // #region agent log
-      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:afterFetch',message:'conversations/init response',data:{ok:res.ok,status:res.status},timestamp:Date.now(),hypothesisId:'H1,H2'})}).catch(()=>{});
-      // #endregion
       if (!res.ok) throw new Error('Failed to initialize conversation');
       const { token: newToken } = await res.json();
       setToken(newToken);
 
       const wsUrl = `${apiBaseUrl.replace('http', 'ws')}/ws?token=${newToken}`;
-      // #region agent log
-      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsConnect',message:'Connecting WebSocket',data:{wsUrl},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-      // #endregion
       const newWs = new WebSocket(wsUrl);
 
       newWs.onopen = () => {
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnOpen',message:'WebSocket CONNECTED',data:{readyState:newWs.readyState},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-        // #endregion
         console.log('Connected to chat WS');
         setConnected(true);
       };
 
       newWs.onmessage = (event) => {
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnMessage',message:'WS message received',data:{rawData:event.data?.substring?.(0,200)},timestamp:Date.now(),hypothesisId:'H1,H2'})}).catch(()=>{});
-        // #endregion
         const agEvent: AgUiEvent = JSON.parse(event.data);
         handleAgUiEvent(agEvent);
       };
 
-      newWs.onclose = (event) => {
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnClose',message:'WebSocket CLOSED',data:{code:event.code,reason:event.reason,wasClean:event.wasClean},timestamp:Date.now(),hypothesisId:'H1,H3,H4'})}).catch(()=>{});
-        // #endregion
+      newWs.onclose = () => {
         console.log('WS disconnected');
         setConnected(false);
       };
 
       newWs.onerror = (error) => {
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnError',message:'WebSocket ERROR',data:{type:error?.type},timestamp:Date.now(),hypothesisId:'H2'})}).catch(()=>{});
-        // #endregion
         console.error('WS error:', error);
       };
 
       wsRef.current = newWs;
     } catch (error) {
-      // #region agent log
-      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:initError',message:'initializeConversation FAILED',data:{error:String(error)},timestamp:Date.now(),hypothesisId:'H2,H3'})}).catch(()=>{});
-      // #endregion
       console.error('Error initializing conversation:', error);
     }
   }, [apiBaseUrl]);
@@ -175,9 +151,6 @@ export default function ChatBot({
     setInput('');
     setLoading(true);
 
-    // #region agent log
-    fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:sendMessage',message:'Sending message via WS',data:{input,wsReadyState:wsRef.current?.readyState},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-    // #endregion
     wsRef.current.send(JSON.stringify({ message: input }));
   };
 
