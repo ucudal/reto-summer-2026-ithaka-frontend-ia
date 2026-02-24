@@ -31,7 +31,8 @@ export default function ChatBot({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [ws, setWs] = useState<WebSocket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<{ id: string; content: string } | null>(null);
 
@@ -46,47 +47,72 @@ export default function ChatBot({
   }, [messages]);
 
   const initializeConversation = useCallback(async () => {
+    // #region agent log
+    fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:initializeConversation',message:'initializeConversation called',data:{apiBaseUrl},timestamp:Date.now(),hypothesisId:'H1,H3'})}).catch(()=>{});
+    // #endregion
     try {
       const res = await fetch(`${apiBaseUrl}/conversations/init`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}), // Sin email por ahora
+        body: JSON.stringify({}),
       });
+      // #region agent log
+      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:afterFetch',message:'conversations/init response',data:{ok:res.ok,status:res.status},timestamp:Date.now(),hypothesisId:'H1,H2'})}).catch(()=>{});
+      // #endregion
       if (!res.ok) throw new Error('Failed to initialize conversation');
       const { token: newToken } = await res.json();
       setToken(newToken);
 
-      // Conectar WebSocket
       const wsUrl = `${apiBaseUrl.replace('http', 'ws')}/ws?token=${newToken}`;
+      // #region agent log
+      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsConnect',message:'Connecting WebSocket',data:{wsUrl},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
+      // #endregion
       const newWs = new WebSocket(wsUrl);
 
       newWs.onopen = () => {
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnOpen',message:'WebSocket CONNECTED',data:{readyState:newWs.readyState},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
+        // #endregion
         console.log('Connected to chat WS');
+        setConnected(true);
       };
 
       newWs.onmessage = (event) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnMessage',message:'WS message received',data:{rawData:event.data?.substring?.(0,200)},timestamp:Date.now(),hypothesisId:'H1,H2'})}).catch(()=>{});
+        // #endregion
         const agEvent: AgUiEvent = JSON.parse(event.data);
         handleAgUiEvent(agEvent);
       };
 
-      newWs.onclose = () => {
+      newWs.onclose = (event) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnClose',message:'WebSocket CLOSED',data:{code:event.code,reason:event.reason,wasClean:event.wasClean},timestamp:Date.now(),hypothesisId:'H1,H3,H4'})}).catch(()=>{});
+        // #endregion
         console.log('WS disconnected');
+        setConnected(false);
       };
 
       newWs.onerror = (error) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:wsOnError',message:'WebSocket ERROR',data:{type:error?.type},timestamp:Date.now(),hypothesisId:'H2'})}).catch(()=>{});
+        // #endregion
         console.error('WS error:', error);
       };
 
-      setWs(newWs);
+      wsRef.current = newWs;
     } catch (error) {
+      // #region agent log
+      fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:initError',message:'initializeConversation FAILED',data:{error:String(error)},timestamp:Date.now(),hypothesisId:'H2,H3'})}).catch(()=>{});
+      // #endregion
       console.error('Error initializing conversation:', error);
     }
   }, [apiBaseUrl]);
 
   useEffect(() => {
     initializeConversation();
-    return () => ws?.close();
-  }, [initializeConversation, ws]);
+    return () => wsRef.current?.close();
+  }, [initializeConversation]);
 
   const handleAgUiEvent = (event: AgUiEvent) => {
     switch (event.type) {
@@ -136,7 +162,7 @@ export default function ChatBot({
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!input.trim() || loading || !ws) return;
+    if (!input.trim() || loading || !wsRef.current) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -145,13 +171,14 @@ export default function ChatBot({
       timestamp: new Date(),
     };
 
-    // Agregar mensaje del usuario inmediatamente
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setLoading(true);
 
-    // Enviar vía WebSocket
-    ws.send(JSON.stringify({ message: input }));
+    // #region agent log
+    fetch('http://127.0.0.1:7245/ingest/80fb7f50-d013-4d41-8e44-c8726920a3ea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ChatBot.tsx:sendMessage',message:'Sending message via WS',data:{input,wsReadyState:wsRef.current?.readyState},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
+    // #endregion
+    wsRef.current.send(JSON.stringify({ message: input }));
   };
 
   return (
