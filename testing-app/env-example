@@ -1,4 +1,9 @@
 # Backend URL with CopilotKit integration
 LANGGRAPH_DEPLOYMENT_URL=<url-a-endpoint-de-backend-con-copilotkit>
-# OpenAI API Key (needed for CopilotKit)
-OPENAI_API_KEY=<api-key-de-openai>
+
+# Frontend: URL base del backend LangGraph (usado por el Chat UI - init -> WS)
+# Ejemplo: NEXT_PUBLIC_LANGGRAPH_URL=http://localhost:8000/api/v1
+NEXT_PUBLIC_LANGGRAPH_URL=<url-publica-o-local-de-langgraph>
+
+# (Opcional/legacy) OpenAI API Key — solo necesaria si usás el runtime CopilotKit server-side
+# OPENAI_API_KEY=<api-key-de-openai>

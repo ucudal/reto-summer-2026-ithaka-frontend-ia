@@ -65,11 +65,10 @@ reto-summer-2026-ithaka-frontend-chatbot/
     npm install
     ```
 
-3. Crear un archivo `.env` en la raíz de la `testing-app` con el siguiente contenido:
+3. Crear un archivo `.env` en la raíz de la `testing-app` con el siguiente contenido (URL base del backend LangGraph):
     ```env
-    NEXT_PUBLIC_COPILOT_KEY=<clave-publica-de-copilotkit>
+    NEXT_PUBLIC_LANGGRAPH_URL=http://localhost:8000/api/v1
     ```
-    > Puedes obtener la clave registrándote en [CopilotKit](https://cloud.copilotkit.ai/dashboard) y generándola desde ahi.
 
 4. Levantar la aplicación en modo desarrollo:
     ```bash
@@ -77,3 +76,8 @@ reto-summer-2026-ithaka-frontend-chatbot/
     ```
 
     La app deberia levantarse en http://localhost:3000/
+
+Notes:
+- El proyecto ahora usa el flujo REST + WebSocket directo contra el backend LangGraph (POST `/conversations/init` → WS `/ws?token=...`).
+- Si anteriormente veías referencias a `NEXT_PUBLIC_COPILOT_KEY` u otras variables relacionadas con CopilotKit, fueron parte del flujo antiguo. Actualmente el frontend apunta directamente a `NEXT_PUBLIC_LANGGRAPH_URL` y no requiere la clave pública de CopilotKit.
+- La carpeta `entrepreneur-ai-assistant` sigue presente y su `.tgz` puede seguir instalándose si necesitás la librería empaquetada. No es necesario recompilarla para usar el flujo WS directo.
