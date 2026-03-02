@@ -176,9 +176,8 @@ export default function ChatBot({
     setInput('');
     setLoading(true);
 
-    const payload: { message: string; attachment?: { filename: string; data: string; media_type: string } } = {
-      message: text || '(documento adjunto)',
-    };
+    type MessagePart = { type: 'text'; text: string } | { type: 'file'; filename: string; data: string; media_type: string };
+    let payload: { message: string | MessagePart[] };
 
     if (selectedFile) {
       try {
@@ -197,19 +196,35 @@ export default function ChatBot({
           return;
         }
         const data = await fileToBase64(selectedFile);
-        payload.attachment = {
+        const parts: MessagePart[] = [];
+        if (text.trim()) {
+          parts.push({ type: 'text', text: text.trim() });
+        }
+        parts.push({
+          type: 'file',
           filename: selectedFile.name,
           data,
           media_type: selectedFile.type || 'application/octet-stream',
-        };
+        });
+        payload = { message: parts };
+        setSelectedFile(null);
       } catch (err) {
         console.error('Error reading file:', err);
         setLoading(false);
         return;
       }
-      setSelectedFile(null);
+    } else {
+      payload = { message: text.trim() };
     }
 
+    const msg = payload.message;
+    console.log('[AG-UI FRONT] Enviando payload:', {
+      keys: Object.keys(payload),
+      messageType: typeof msg,
+      messageIsArray: Array.isArray(msg),
+      messageLength: typeof msg === 'string' ? msg.length : msg.length,
+      parts: Array.isArray(msg) ? msg.map((p) => (p.type === 'file' ? { type: p.type, filename: p.filename, dataLen: p.data?.length } : { type: p.type })) : undefined,
+    });
     wsRef.current.send(JSON.stringify(payload));
   };
 
