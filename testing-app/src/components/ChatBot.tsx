@@ -2,10 +2,17 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
+import Markdown from 'react-markdown';
 import styles from './ChatBot.module.css';
 
 const ACCEPTED_DOC_TYPES = '.pdf,.txt,.md,.csv';
 const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
+
+const SUGGESTIONS = [
+  'Postular un proyecto',
+  'Preguntas frecuentes',
+  'Sobre Ithaka',
+];
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -138,7 +145,6 @@ export default function ChatBot({
       case 'RUN_ERROR':
         console.error('Chat error:', event.message);
         setLoading(false);
-        // Agregar mensaje de error
         setMessages((prev) => [
           ...prev,
           {
@@ -228,6 +234,20 @@ export default function ChatBot({
     wsRef.current.send(JSON.stringify(payload));
   };
 
+  const handleSuggestion = (text: string) => {
+    if (loading || !wsRef.current) return;
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: text,
+      timestamp: new Date(),
+    };
+    setMessages((prev) => [...prev, userMessage]);
+    setLoading(true);
+    wsRef.current.send(JSON.stringify({ message: text }));
+  };
+
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -238,35 +258,54 @@ export default function ChatBot({
   return (
     <div className={styles.chatbotContainer}>
       {isEmpty ? (
-        // EMPTY STATE
         <div className={styles.emptyState}>
-          <div className={styles.emptyStateTitleWrapper}>
-            <Image
-              src="/logoucu.svg"
-              alt="UCU Logo"
-              width={120}
-              height={50}
-              className={styles.emptyStateLogo}
-              priority
-            />
+          <div className={styles.heroSection}>
+            <div className={styles.logoBadge}>
+              <Image
+                src="/logoucu.svg"
+                alt="UCU Logo"
+                width={48}
+                height={48}
+                className={styles.emptyStateLogo}
+                priority
+              />
+            </div>
             <h1 className={styles.emptyStateTitle}>{title}</h1>
+            <p className={styles.emptyStateSubtitle}>
+              Tu asistente inteligente para el centro de innovación UCU.
+              Preguntá lo que necesites o postulá tu proyecto.
+            </p>
+          </div>
+
+          <div className={styles.suggestionsRow}>
+            {SUGGESTIONS.map((text) => (
+              <button
+                key={text}
+                type="button"
+                className={styles.suggestionChip}
+                onClick={() => handleSuggestion(text)}
+                disabled={loading}
+              >
+                {text}
+              </button>
+            ))}
           </div>
 
           <form className={styles.emptyStateInputWrapper} onSubmit={sendMessage}>
             {selectedFile && (
               <div className={styles.fileChip}>
-                <span className={styles.fileChipName}>📎 {selectedFile.name}</span>
+                <span className={styles.fileChipName}>{selectedFile.name}</span>
                 <button
                   type="button"
                   className={styles.fileChipClear}
                   onClick={() => setSelectedFile(null)}
                   aria-label="Quitar archivo"
                 >
-                  ×
+                  &times;
                 </button>
               </div>
             )}
-            <div className={styles.inputWrapper}>
+            <div className={styles.inputRow}>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -283,7 +322,7 @@ export default function ChatBot({
                 title="Adjuntar documento (PDF, TXT, MD, CSV)"
                 aria-label="Adjuntar documento"
               >
-                📎
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
               </button>
               <input
                 type="text"
@@ -301,13 +340,16 @@ export default function ChatBot({
                 className={styles.sendButton}
                 aria-label="Enviar mensaje"
               >
-                {loading ? '...' : '→'}
+                {loading ? (
+                  <span className={styles.sendSpinner} />
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                )}
               </button>
             </div>
           </form>
         </div>
       ) : (
-        // MODO CHAT
         <>
           <div className={styles.header}>
             <div className={styles.headerContent}>
@@ -330,7 +372,13 @@ export default function ChatBot({
                   className={`${styles.message} ${styles[message.role]}`}
                 >
                   <div className={styles.messageContent}>
-                    <p style={{ margin: 0 }}>{message.content}</p>
+                    {message.role === 'assistant' ? (
+                      <div className={styles.markdown}>
+                        <Markdown>{message.content}</Markdown>
+                      </div>
+                    ) : (
+                      <p style={{ margin: 0 }}>{message.content}</p>
+                    )}
                   </div>
                   <span className={styles.timestamp}>
                     {message.timestamp.toLocaleTimeString('es-ES', {
@@ -358,18 +406,18 @@ export default function ChatBot({
           <form className={styles.inputContainer} onSubmit={sendMessage}>
             {selectedFile && (
               <div className={styles.fileChip}>
-                <span className={styles.fileChipName}>📎 {selectedFile.name}</span>
+                <span className={styles.fileChipName}>{selectedFile.name}</span>
                 <button
                   type="button"
                   className={styles.fileChipClear}
                   onClick={() => setSelectedFile(null)}
                   aria-label="Quitar archivo"
                 >
-                  ×
+                  &times;
                 </button>
               </div>
             )}
-            <div className={styles.inputWrapper}>
+            <div className={styles.inputRow}>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -386,7 +434,7 @@ export default function ChatBot({
                 title="Adjuntar documento (PDF, TXT, MD, CSV)"
                 aria-label="Adjuntar documento"
               >
-                📎
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
               </button>
               <input
                 type="text"
@@ -403,7 +451,11 @@ export default function ChatBot({
                 className={styles.sendButton}
                 aria-label="Enviar mensaje"
               >
-                {loading ? '...' : '→'}
+                {loading ? (
+                  <span className={styles.sendSpinner} />
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                )}
               </button>
             </div>
           </form>

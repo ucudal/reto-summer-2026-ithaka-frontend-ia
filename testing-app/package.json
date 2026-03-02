@@ -13,7 +13,8 @@
     "entrepreneur-ai-assistant": "file:entrepreneur-ai-assistant-0.1.0.tgz",
     "next": "^15.4.5",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
