@@ -4,11 +4,28 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import styles from './ChatBot.module.css';
 
+const ACCEPTED_DOC_TYPES = '.pdf,.txt,.md,.csv';
+const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64 ?? '');
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  attachmentName?: string;
 }
 
 interface ChatBotProps {
@@ -32,6 +49,8 @@ export default function ChatBot({
   const [loading, setLoading] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<{ id: string; content: string } | null>(null);
@@ -138,20 +157,82 @@ export default function ChatBot({
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!input.trim() || loading || !wsRef.current) return;
+    const text = input.trim();
+    if ((!text && !selectedFile) || loading || !wsRef.current) return;
+
+    const displayContent = selectedFile
+      ? (text ? `${text} (archivo: ${selectedFile.name})` : `[Archivo adjunto: ${selectedFile.name}]`)
+      : text;
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      content: input,
+      content: displayContent,
       timestamp: new Date(),
+      attachmentName: selectedFile?.name,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setLoading(true);
 
-    wsRef.current.send(JSON.stringify({ message: input }));
+    type MessagePart = { type: 'text'; text: string } | { type: 'file'; filename: string; data: string; media_type: string };
+    let payload: { message: string | MessagePart[] };
+
+    if (selectedFile) {
+      try {
+        if (selectedFile.size > MAX_FILE_BYTES) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: 'err-' + Date.now(),
+              role: 'assistant',
+              content: 'El archivo es demasiado grande (máx. 20 MB).',
+              timestamp: new Date(),
+            },
+          ]);
+          setLoading(false);
+          setSelectedFile(null);
+          return;
+        }
+        const data = await fileToBase64(selectedFile);
+        const parts: MessagePart[] = [];
+        if (text.trim()) {
+          parts.push({ type: 'text', text: text.trim() });
+        }
+        parts.push({
+          type: 'file',
+          filename: selectedFile.name,
+          data,
+          media_type: selectedFile.type || 'application/octet-stream',
+        });
+        payload = { message: parts };
+        setSelectedFile(null);
+      } catch (err) {
+        console.error('Error reading file:', err);
+        setLoading(false);
+        return;
+      }
+    } else {
+      payload = { message: text.trim() };
+    }
+
+    const msg = payload.message;
+    console.log('[AG-UI FRONT] Enviando payload:', {
+      keys: Object.keys(payload),
+      messageType: typeof msg,
+      messageIsArray: Array.isArray(msg),
+      messageLength: typeof msg === 'string' ? msg.length : msg.length,
+      parts: Array.isArray(msg) ? msg.map((p) => (p.type === 'file' ? { type: p.type, filename: p.filename, dataLen: p.data?.length } : { type: p.type })) : undefined,
+    });
+    wsRef.current.send(JSON.stringify(payload));
+  };
+
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFile(file);
+    e.target.value = '';
   };
 
   return (
@@ -172,7 +253,38 @@ export default function ChatBot({
           </div>
 
           <form className={styles.emptyStateInputWrapper} onSubmit={sendMessage}>
+            {selectedFile && (
+              <div className={styles.fileChip}>
+                <span className={styles.fileChipName}>📎 {selectedFile.name}</span>
+                <button
+                  type="button"
+                  className={styles.fileChipClear}
+                  onClick={() => setSelectedFile(null)}
+                  aria-label="Quitar archivo"
+                >
+                  ×
+                </button>
+              </div>
+            )}
             <div className={styles.inputWrapper}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPTED_DOC_TYPES}
+                onChange={onFileChange}
+                className={styles.fileInputHidden}
+                aria-hidden
+              />
+              <button
+                type="button"
+                className={styles.attachButton}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading}
+                title="Adjuntar documento (PDF, TXT, MD, CSV)"
+                aria-label="Adjuntar documento"
+              >
+                📎
+              </button>
               <input
                 type="text"
                 value={input}
@@ -185,7 +297,7 @@ export default function ChatBot({
               />
               <button
                 type="submit"
-                disabled={loading || !input.trim()}
+                disabled={loading || (!input.trim() && !selectedFile)}
                 className={styles.sendButton}
                 aria-label="Enviar mensaje"
               >
@@ -244,7 +356,38 @@ export default function ChatBot({
           </div>
 
           <form className={styles.inputContainer} onSubmit={sendMessage}>
+            {selectedFile && (
+              <div className={styles.fileChip}>
+                <span className={styles.fileChipName}>📎 {selectedFile.name}</span>
+                <button
+                  type="button"
+                  className={styles.fileChipClear}
+                  onClick={() => setSelectedFile(null)}
+                  aria-label="Quitar archivo"
+                >
+                  ×
+                </button>
+              </div>
+            )}
             <div className={styles.inputWrapper}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPTED_DOC_TYPES}
+                onChange={onFileChange}
+                className={styles.fileInputHidden}
+                aria-hidden
+              />
+              <button
+                type="button"
+                className={styles.attachButton}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading}
+                title="Adjuntar documento (PDF, TXT, MD, CSV)"
+                aria-label="Adjuntar documento"
+              >
+                📎
+              </button>
               <input
                 type="text"
                 value={input}
@@ -256,7 +399,7 @@ export default function ChatBot({
               />
               <button
                 type="submit"
-                disabled={loading || !input.trim()}
+                disabled={loading || (!input.trim() && !selectedFile)}
                 className={styles.sendButton}
                 aria-label="Enviar mensaje"
               >
